@@ -311,8 +311,21 @@ class _HomePageState extends State<HomePage> {
     final provider = InternetArchiveProvider();
     final sources = await MediaSourceAggregator([provider]).search(movie.title);
     provider.close();
+    final checker = MediaSourceHealthChecker();
+    final health = await Future.wait(sources.map((source) => checker.check(source.uri)));
+    checker.close();
+    final checkedSources = <MapEntry<MediaSourceCandidate, SourceHealth>>[];
+    for (var i = 0; i < sources.length; i++) {
+      checkedSources.add(MapEntry(sources[i], health[i]));
+    }
+    checkedSources.sort((a, b) {
+      if (a.value.available == b.value.available) {
+        return a.value.latency.compareTo(b.value.latency);
+      }
+      return a.value.available ? -1 : 1;
+    });
     if (!mounted) return;
-    if (sources.isEmpty) {
+    if (checkedSources.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('暂未找到带有明确开放许可且可直接播放的片源。')),
       );
@@ -335,7 +348,7 @@ class _HomePageState extends State<HomePage> {
                     Text('开放授权片源：${movie.title}',
                       style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 5),
-                    Text('找到 ${sources.length} 条候选线路；清晰度以来源实际文件为准。',
+                    Text('找到 ${checkedSources.length} 条候选线路；已优先排列可访问线路，清晰度以来源实际文件为准。',
                       style: const TextStyle(color: Colors.white60, fontSize: 12)),
                   ],
                 ),
@@ -343,15 +356,17 @@ class _HomePageState extends State<HomePage> {
               const Divider(height: 1),
               Expanded(
                 child: ListView.separated(
-                  itemCount: sources.length,
+                  itemCount: checkedSources.length,
                   separatorBuilder: (_, __) => const Divider(height: 1),
                   itemBuilder: (ctx, index) {
-                    final source = sources[index];
+                    final source = checkedSources[index].key;
+                    final sourceHealth = checkedSources[index].value;
                     return ListTile(
                       leading: const Icon(Icons.play_circle_outline, color: accent),
                       title: Text(source.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      subtitle: Text('${source.provider} · ${source.format} · 开放许可 · 清晰度未知'),
-                      trailing: const Icon(Icons.chevron_right),
+                      subtitle: Text('${source.provider} · ${source.format} · ${sourceHealth.available ? '可访问 · ${sourceHealth.latency.inMilliseconds} ms' : '暂不可访问'} · 清晰度未知'),
+                      trailing: Icon(sourceHealth.available ? Icons.check_circle_outline : Icons.warning_amber_outlined,
+                        color: sourceHealth.available ? Colors.greenAccent : Colors.orangeAccent),
                       onTap: () {
                         Navigator.pop(ctx);
                         Navigator.push(context, MaterialPageRoute(
