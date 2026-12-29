@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:video_player/video_player.dart';
 
 void main() => runApp(const GlobalCinemaApp());
 
@@ -274,6 +275,37 @@ class _HomePageState extends State<HomePage> {
       OutlinedButton(onPressed: retry, child: const Text('重试')),
     ]));
 
+  Future<void> _openDirectSource(Movie movie) async {
+    final controller = TextEditingController();
+    final url = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: panel,
+      title: Text('播放：${movie.title}'),
+      content: TextField(
+        controller: controller,
+        keyboardType: TextInputType.url,
+        autofocus: true,
+        decoration: const InputDecoration(
+          hintText: '粘贴 MP4 或 m3u8 视频地址',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('播放')),
+      ],
+    ));
+    controller.dispose();
+    if (!mounted || url == null || url.isEmpty) return;
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme || !(uri.scheme == 'https' || uri.scheme == 'http')) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请输入有效的 http 或 https 视频地址')));
+      return;
+    }
+    await Navigator.push(context, MaterialPageRoute(
+      builder: (_) => MoviePlayerPage(title: movie.title, videoUri: uri),
+    ));
+  }
+
   void _showMovie(Movie m) {
     showModalBottomSheet<void>(context: context, isScrollControlled: true, backgroundColor: panel,
       builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(18),
@@ -288,11 +320,88 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 14), Text(m.overview.isEmpty ? '暂无剧情简介。' : m.overview),
           const SizedBox(height: 18),
           SizedBox(width: double.infinity, child: FilledButton.icon(
-            onPressed: () => launchUrl(Uri.https('www.justwatch.com', '/us/search', {'q': m.title}), mode: LaunchMode.externalApplication),
-            icon: const Icon(Icons.play_circle_outline), label: const Text('查询正版观看渠道'))),
+            onPressed: () => _openDirectSource(m),
+            icon: const Icon(Icons.play_circle_fill), label: const Text('输入片源地址并直接播放'))),
           const SizedBox(height: 8),
-          const Text('播放渠道因国家/地区及版权而异；此按钮用于查询可用平台，不代表影片可免费观看。',
+          SizedBox(width: double.infinity, child: OutlinedButton.icon(
+            onPressed: () => launchUrl(Uri.https('www.justwatch.com', '/us/search', {'q': m.title}), mode: LaunchMode.externalApplication),
+            icon: const Icon(Icons.travel_explore), label: const Text('查询正版观看渠道'))),
+          const SizedBox(height: 8),
+          const Text('播放器支持可直接访问的 MP4、HLS（m3u8）等视频地址。自动片源发现与多来源解析仍在开发中。',
             style: TextStyle(color: Colors.white60, fontSize: 12)),
         ])))));
   }
+}
+
+
+class MoviePlayerPage extends StatefulWidget {
+  const MoviePlayerPage({super.key, required this.title, required this.videoUri});
+  final String title;
+  final Uri videoUri;
+
+  @override
+  State<MoviePlayerPage> createState() => _MoviePlayerPageState();
+}
+
+class _MoviePlayerPageState extends State<MoviePlayerPage> {
+  late final VideoPlayerController _controller;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.networkUrl(widget.videoUri)
+      ..initialize().then((_) {
+        if (mounted) setState(() {});
+      }).catchError((Object error) {
+        if (mounted) setState(() => _error = '无法播放此片源：$error');
+      });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+    body: Center(child: _error != null
+      ? Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center))
+      : !_controller.value.isInitialized
+        ? const CircularProgressIndicator()
+        : Column(mainAxisSize: MainAxisSize.min, children: [
+            AspectRatio(
+              aspectRatio: _controller.value.aspectRatio > 0 ? _controller.value.aspectRatio : 16 / 9,
+              child: VideoPlayer(_controller),
+            ),
+            const SizedBox(height: 16),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              IconButton(
+                iconSize: 42,
+                icon: Icon(_controller.value.isPlaying ? Icons.pause_circle : Icons.play_circle),
+                onPressed: () {
+                  setState(() {
+                    _controller.value.isPlaying ? _controller.pause() : _controller.play();
+                  });
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.replay_10),
+                onPressed: () => _controller.seekTo(
+                  _controller.value.position - const Duration(seconds: 10),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.forward_10),
+                onPressed: () => _controller.seekTo(
+                  _controller.value.position + const Duration(seconds: 10),
+                ),
+              ),
+            ]),
+            VideoProgressIndicator(_controller, allowScrubbing: true),
+          ]),
+    ),
+  );
 }
