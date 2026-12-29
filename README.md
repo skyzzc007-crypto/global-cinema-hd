@@ -7,7 +7,8 @@
 - 通过用户自己的 TMDB API Read Access Token 获取电影资料、热门内容与搜索结果。
 - 本地收藏。
 - 网络播放器：支持设备/插件可解码的直接媒体 URL（包括常见 MP4 与 HLS）。
-- 首个片源 Provider：Internet Archive。只展示元数据明确声明 Creative Commons BY/BY-SA 或 Public Domain/CC0 许可、且存在可播放视频文件的项目。
+- Internet Archive 已从产品范围中彻底排除，不会被搜索、展示或作为播放来源。
+- 新片源适配器将按独立 Provider 接入；当前自动片源搜索尚未上线。
 - Provider 聚合接口已建立；单个来源失败不会阻断其他来源，结果按播放 URL 去重。
 - 片源可用性检测：优先 HEAD，必要时回退到单字节 Range 请求；按可访问状态与响应耗时排序。
 - 播放器具备候选线路自动回退：当前线路初始化或播放报错时尝试下一条可用线路。
@@ -23,6 +24,6 @@
 GitHub Actions 工作流 Android APK 会在 push 到 main 后自动构建 APK。构建成功后可在 Actions 对应运行记录的 Artifacts 下载。
 
 ## 当前限制
-- 尚未接入商业流媒体平台的授权播放 API。
+- 尚未接入新的片源 Provider 或商业流媒体平台授权播放 API。
 - 尚未完成多来源并发搜索、播放地址健康检测与自动切线的完整闭环。
 - 尚未完成真机兼容性与长时间播放验证。
