@@ -486,7 +486,7 @@ class _MoviePlayerPageState extends State<MoviePlayerPage> {
       await controller.dispose();
       if (!mounted) return;
       _controller = null;
-      _initializeSource(index + 1);
+      await _initializeSource(index + 1);
     }
   }
 
@@ -506,12 +506,14 @@ class _MoviePlayerPageState extends State<MoviePlayerPage> {
     final previous = _controller;
     _controller = null;
     await previous?.dispose();
-    if (mounted) {
-      setState(() {
-        _loading = true;
-        _error = null;
-      });
+    if (!mounted) {
+      _switching = false;
+      return;
     }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     await _initializeSource(nextIndex);
     _switching = false;
   }
