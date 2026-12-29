@@ -9,6 +9,8 @@
 - 网络播放器：支持设备/插件可解码的直接媒体 URL（包括常见 MP4 与 HLS）。
 - 首个片源 Provider：Internet Archive。只展示元数据明确声明 Creative Commons BY/BY-SA 或 Public Domain/CC0 许可、且存在可播放视频文件的项目。
 - Provider 聚合接口已建立；单个来源失败不会阻断其他来源，结果按播放 URL 去重。
+- 片源可用性检测：优先 HEAD，必要时回退到单字节 Range 请求；按可访问状态与响应耗时排序。
+- 播放器具备候选线路自动回退：当前线路初始化或播放报错时尝试下一条可用线路。
 - GitHub Actions 自动分析、测试并构建 Android APK。
 
 ## 片源与版权边界
