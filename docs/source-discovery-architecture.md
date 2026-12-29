@@ -20,20 +20,20 @@
 - TMDB 电影资料与搜索、本地收藏。
 - 直接网络视频播放器入口，可输入用户有权访问的 MP4/HLS URL。
 - Provider 接口、标准化 MediaSourceCandidate 与并发聚合器。
-- Internet Archive Provider：检索电影条目，仅读取带明确 CC BY、CC BY-SA、CC0 或 Public Domain 声明的项目，并从项目文件中挑选 MP4/WebM/OGV 候选。
+- Internet Archive：明确排除，不允许出现在 Provider 列表、搜索请求、播放结果或 UI 中。
 - 电影详情页已加入“搜索开放授权的可播放片源”入口。
 - 聚合器对单个 Provider 的异常隔离，并对重复播放 URI 去重。
 - Source Health 基础探测：HEAD 检查，必要时使用 bytes=0-0 的 Range 请求，并记录响应耗时。
 - 片源列表按探测结果与延迟排序；播放器在初始化或播放出现错误时尝试下一条已探测可用线路。
 
 ## 尚未实现
-- 尚未接入多个独立 Provider；当前只有 Internet Archive 一个 Provider。
+- 当前尚未接入任何新的自动片源 Provider；Internet Archive 已明确排除。
 - 线路探测与自动回退已有基础实现；尚未完成长期健康统计、冷却策略和不同 CDN/鉴权场景的完整兼容验证。
 - 尚未完成电视剧季/集、字幕、播放进度与清晰度识别。
 - 尚未完成真机验证。候选文件的扩展名不等于保证能播放，清晰度未知时必须如实标注。
 
 ## 下一步
-1. 为已授权的 Provider 增加独立适配器并测试。
+1. 先确定目标影视内容的高质量来源清单，再逐个接入可用且符合访问规则的 Provider。
 2. 加入 URL 探测、线路健康评分、超时和失败自动切换。
 3. 补充播放状态、字幕/音轨与播放进度。
 4. 在真实 Android 设备上验证 HLS、MP4、网络异常和地区限制。
