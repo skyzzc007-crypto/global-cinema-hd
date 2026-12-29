@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
+import 'src/media_source.dart';
 
 void main() => runApp(const GlobalCinemaApp());
 
@@ -306,6 +307,71 @@ class _HomePageState extends State<HomePage> {
     ));
   }
 
+  Future<void> _searchOpenSources(Movie movie) async {
+    final provider = InternetArchiveProvider();
+    final sources = await MediaSourceAggregator([provider]).search(movie.title);
+    provider.close();
+    if (!mounted) return;
+    if (sources.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('暂未找到带有明确开放许可且可直接播放的片源。')),
+      );
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: panel,
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.62,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('开放授权片源：${movie.title}',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 5),
+                    Text('找到 ${sources.length} 条候选线路；清晰度以来源实际文件为准。',
+                      style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: sources.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (ctx, index) {
+                    final source = sources[index];
+                    return ListTile(
+                      leading: const Icon(Icons.play_circle_outline, color: accent),
+                      title: Text(source.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      subtitle: Text('${source.provider} · ${source.format} · 开放许可 · 清晰度未知'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => MoviePlayerPage(
+                            title: source.title,
+                            videoUri: source.uri,
+                          ),
+                        ));
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showMovie(Movie m) {
     showModalBottomSheet<void>(context: context, isScrollControlled: true, backgroundColor: panel,
       builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(18),
@@ -322,6 +388,11 @@ class _HomePageState extends State<HomePage> {
           SizedBox(width: double.infinity, child: FilledButton.icon(
             onPressed: () => _openDirectSource(m),
             icon: const Icon(Icons.play_circle_fill), label: const Text('输入片源地址并直接播放'))),
+          const SizedBox(height: 8),
+          SizedBox(width: double.infinity, child: OutlinedButton.icon(
+            onPressed: () => _searchOpenSources(m),
+            icon: const Icon(Icons.video_library_outlined),
+            label: const Text('搜索开放授权的可播放片源'))),
           const SizedBox(height: 8),
           SizedBox(width: double.infinity, child: OutlinedButton.icon(
             onPressed: () => launchUrl(Uri.https('www.justwatch.com', '/us/search', {'q': m.title}), mode: LaunchMode.externalApplication),
