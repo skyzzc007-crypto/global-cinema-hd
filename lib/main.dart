@@ -307,91 +307,6 @@ class _HomePageState extends State<HomePage> {
     ));
   }
 
-  Future<void> _searchOpenSources(Movie movie) async {
-    final provider = InternetArchiveProvider();
-    final sources = await MediaSourceAggregator([provider]).search(movie.title);
-    provider.close();
-    final checker = MediaSourceHealthChecker();
-    final health = await Future.wait(sources.map((source) => checker.check(source.uri)));
-    checker.close();
-    final checkedSources = <MapEntry<MediaSourceCandidate, SourceHealth>>[];
-    for (var i = 0; i < sources.length; i++) {
-      checkedSources.add(MapEntry(sources[i], health[i]));
-    }
-    checkedSources.sort((a, b) {
-      if (a.value.available == b.value.available) {
-        return a.value.latency.compareTo(b.value.latency);
-      }
-      return a.value.available ? -1 : 1;
-    });
-    if (!mounted) return;
-    if (checkedSources.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('暂未找到带有明确开放许可且可直接播放的片源。')),
-      );
-      return;
-    }
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: panel,
-      builder: (ctx) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.of(ctx).size.height * 0.62,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('开放授权片源：${movie.title}',
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 5),
-                    Text('找到 ${checkedSources.length} 条候选线路；已优先排列可访问线路，清晰度以来源实际文件为准。',
-                      style: const TextStyle(color: Colors.white60, fontSize: 12)),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: ListView.separated(
-                  itemCount: checkedSources.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (ctx, index) {
-                    final source = checkedSources[index].key;
-                    final sourceHealth = checkedSources[index].value;
-                    return ListTile(
-                      leading: const Icon(Icons.play_circle_outline, color: accent),
-                      title: Text(source.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      subtitle: Text('${source.provider} · ${source.format} · ${sourceHealth.available ? '可访问 · ${sourceHealth.latency.inMilliseconds} ms' : '暂不可访问'} · 清晰度未知'),
-                      trailing: Icon(sourceHealth.available ? Icons.check_circle_outline : Icons.warning_amber_outlined,
-                        color: sourceHealth.available ? Colors.greenAccent : Colors.orangeAccent),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        Navigator.push(context, MaterialPageRoute(
-                          builder: (_) => MoviePlayerPage(
-                            title: source.title,
-                            videoUri: source.uri,
-                            fallbackUris: checkedSources
-                                .where((entry) => entry.value.available &&
-                                    entry.key.uri != source.uri)
-                                .map((entry) => entry.key.uri)
-                                .toList(),
-                          ),
-                        ));
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   void _showMovie(Movie m) {
     showModalBottomSheet<void>(context: context, isScrollControlled: true, backgroundColor: panel,
       builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(18),
@@ -410,15 +325,10 @@ class _HomePageState extends State<HomePage> {
             icon: const Icon(Icons.play_circle_fill), label: const Text('输入片源地址并直接播放'))),
           const SizedBox(height: 8),
           SizedBox(width: double.infinity, child: OutlinedButton.icon(
-            onPressed: () => _searchOpenSources(m),
-            icon: const Icon(Icons.video_library_outlined),
-            label: const Text('搜索开放授权的可播放片源'))),
-          const SizedBox(height: 8),
-          SizedBox(width: double.infinity, child: OutlinedButton.icon(
             onPressed: () => launchUrl(Uri.https('www.justwatch.com', '/us/search', {'q': m.title}), mode: LaunchMode.externalApplication),
             icon: const Icon(Icons.travel_explore), label: const Text('查询正版观看渠道'))),
           const SizedBox(height: 8),
-          const Text('播放器支持可直接访问的 MP4、HLS（m3u8）等视频地址。自动片源发现与多来源解析仍在开发中。',
+          const Text('播放器支持可直接访问的 MP4、HLS（m3u8）等视频地址。自动片源发现模块正在重建，当前版本不会调用 Internet Archive。',
             style: TextStyle(color: Colors.white60, fontSize: 12)),
         ])))));
   }
