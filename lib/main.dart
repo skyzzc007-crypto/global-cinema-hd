@@ -41,6 +41,10 @@ class Movie {
   final double rating;
   String get posterUrl => posterPath == null ? '' : 'https://image.tmdb.org/t/p/w500' + posterPath!;
   String get backdropUrl => backdropPath == null ? '' : 'https://image.tmdb.org/t/p/w780' + backdropPath!;
+  Map<String, dynamic> toJson() => {
+    'id': id, 'title': title, 'overview': overview, 'poster_path': posterPath,
+    'backdrop_path': backdropPath, 'release_date': releaseDate, 'vote_average': rating,
+  };
 }
 
 class TmdbService {
@@ -73,6 +77,7 @@ class _HomePageState extends State<HomePage> {
   int tab = 0;
   String token = '', category = 'now_playing';
   List<Movie> movies = [];
+  List<Movie> favorites = [];
   bool loading = false;
   String? error;
   final search = TextEditingController();
@@ -83,6 +88,9 @@ class _HomePageState extends State<HomePage> {
   Future<void> _loadToken() async {
     final prefs = await SharedPreferences.getInstance();
     token = prefs.getString('tmdb_token') ?? '';
+    final saved = prefs.getStringList('favorite_movies') ?? <String>[];
+    favorites = saved.map((v) { try { return Movie.fromJson(jsonDecode(v) as Map<String, dynamic>); } catch (_) { return null; } })
+        .whereType<Movie>().toList();
     if (mounted) { setState(() {}); if (token.isNotEmpty) _loadMovies(); }
   }
 
@@ -92,6 +100,13 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
     setState(() { token = value.trim(); error = null; });
     if (token.isNotEmpty) _loadMovies();
+  }
+
+  Future<void> _toggleFavorite(Movie movie) async {
+    final index = favorites.indexWhere((m) => m.id == movie.id);
+    setState(() { if (index >= 0) { favorites.removeAt(index); } else { favorites.insert(0, movie); } });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('favorite_movies', favorites.map((m) => jsonEncode(m.toJson())).toList());
   }
 
   Future<void> _loadMovies({String? query}) async {
@@ -137,12 +152,13 @@ class _HomePageState extends State<HomePage> {
       Icon(Icons.movie_filter_rounded, color: accent), SizedBox(width: 9),
       Text('全球影视 HD', style: TextStyle(fontWeight: FontWeight.w800)),
     ]), actions: [IconButton(onPressed: _settings, icon: const Icon(Icons.tune_rounded))]),
-    body: IndexedStack(index: tab, children: [_discover(), _searchPage(), _settingsPage()]),
+    body: IndexedStack(index: tab, children: [_discover(), _searchPage(), _favoritesPage(), _settingsPage()]),
     bottomNavigationBar: NavigationBar(
       selectedIndex: tab, onDestinationSelected: (v) => setState(() => tab = v),
       destinations: const [
         NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: '发现'),
         NavigationDestination(icon: Icon(Icons.search), label: '搜索'),
+        NavigationDestination(icon: Icon(Icons.favorite_border), selectedIcon: Icon(Icons.favorite), label: '收藏'),
         NavigationDestination(icon: Icon(Icons.settings_outlined), label: '设置'),
       ]),
   );
@@ -207,6 +223,12 @@ class _HomePageState extends State<HomePage> {
         Text(m.overview.isEmpty ? '暂无剧情简介' : m.overview, maxLines: 2, overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: Colors.white70, fontSize: 12)),
       ]))),
+      IconButton(
+        tooltip: favorites.any((f) => f.id == m.id) ? '取消收藏' : '加入收藏',
+        onPressed: () => _toggleFavorite(m),
+        icon: Icon(favorites.any((f) => f.id == m.id) ? Icons.favorite : Icons.favorite_border,
+          color: favorites.any((f) => f.id == m.id) ? Colors.pinkAccent : Colors.white70),
+      ),
     ]))));
 
   Widget _searchPage() => Padding(padding: const EdgeInsets.all(16), child: Column(children: [
@@ -221,6 +243,17 @@ class _HomePageState extends State<HomePage> {
       : loading ? const Center(child: CircularProgressIndicator())
       : ListView(children: movies.map(_movieTile).toList())),
   ]));
+
+  Widget _favoritesPage() => favorites.isEmpty
+      ? Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.favorite_border, size: 48, color: accent), const SizedBox(height: 12),
+          const Text('还没有收藏影片', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6), const Text('在影片卡片右侧点击爱心，即可保存到这里。', textAlign: TextAlign.center),
+        ])))
+      : ListView(padding: const EdgeInsets.all(16), children: [
+          Text('已收藏 ${favorites.length} 部影片', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12), ...favorites.map(_movieTile),
+        ]);
 
   Widget _settingsPage() => ListView(padding: const EdgeInsets.all(16), children: [
     ListTile(tileColor: panel, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
