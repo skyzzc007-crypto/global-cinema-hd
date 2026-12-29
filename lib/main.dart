@@ -373,6 +373,11 @@ class _HomePageState extends State<HomePage> {
                           builder: (_) => MoviePlayerPage(
                             title: source.title,
                             videoUri: source.uri,
+                            fallbackUris: checkedSources
+                                .where((entry) => entry.value.available &&
+                                    entry.key.uri != source.uri)
+                                .map((entry) => entry.key.uri)
+                                .toList(),
                           ),
                         ));
                       },
@@ -421,73 +426,171 @@ class _HomePageState extends State<HomePage> {
 
 
 class MoviePlayerPage extends StatefulWidget {
-  const MoviePlayerPage({super.key, required this.title, required this.videoUri});
+  const MoviePlayerPage({
+    super.key,
+    required this.title,
+    required this.videoUri,
+    this.fallbackUris = const [],
+  });
   final String title;
   final Uri videoUri;
+  final List<Uri> fallbackUris;
 
   @override
   State<MoviePlayerPage> createState() => _MoviePlayerPageState();
 }
 
 class _MoviePlayerPageState extends State<MoviePlayerPage> {
-  late final VideoPlayerController _controller;
+  VideoPlayerController? _controller;
+  bool _loading = true;
+  bool _switching = false;
+  int _sourceIndex = 0;
   String? _error;
+
+  List<Uri> get _allSources => [widget.videoUri, ...widget.fallbackUris];
 
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.networkUrl(widget.videoUri)
-      ..initialize().then((_) {
-        if (mounted) setState(() {});
-      }).catchError((Object error) {
-        if (mounted) setState(() => _error = '无法播放此片源：$error');
+    _initializeSource(0);
+  }
+
+  Future<void> _initializeSource(int index) async {
+    final sources = _allSources;
+    if (index >= sources.length) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = '所有候选线路均无法初始化播放，请稍后重试或选择其他片源。';
+        });
+      }
+      return;
+    }
+
+    final controller = VideoPlayerController.networkUrl(sources[index]);
+    try {
+      await controller.initialize().timeout(const Duration(seconds: 20));
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _controller = controller;
+        _sourceIndex = index;
+        _loading = false;
+        _error = null;
       });
+      controller.addListener(_handleControllerUpdate);
+      await controller.play();
+    } catch (error) {
+      await controller.dispose();
+      if (!mounted) return;
+      _controller = null;
+      _initializeSource(index + 1);
+    }
+  }
+
+  void _handleControllerUpdate() {
+    final controller = _controller;
+    if (controller != null &&
+        controller.value.errorDescription != null &&
+        !_switching) {
+      _switchToNext(_sourceIndex + 1);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _switchToNext(int nextIndex) async {
+    if (_switching) return;
+    _switching = true;
+    final previous = _controller;
+    _controller = null;
+    await previous?.dispose();
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    await _initializeSource(nextIndex);
+    _switching = false;
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.removeListener(_handleControllerUpdate);
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
-    body: Center(child: _error != null
-      ? Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center))
-      : !_controller.value.isInitialized
-        ? const CircularProgressIndicator()
-        : Column(mainAxisSize: MainAxisSize.min, children: [
-            AspectRatio(
-              aspectRatio: _controller.value.aspectRatio > 0 ? _controller.value.aspectRatio : 16 / 9,
-              child: VideoPlayer(_controller),
-            ),
-            const SizedBox(height: 16),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              IconButton(
-                iconSize: 42,
-                icon: Icon(_controller.value.isPlaying ? Icons.pause_circle : Icons.play_circle),
-                onPressed: () {
-                  setState(() {
-                    _controller.value.isPlaying ? _controller.pause() : _controller.play();
-                  });
-                },
-              ),
-              IconButton(
-                icon: const Icon(Icons.replay_10),
-                onPressed: () => _controller.seekTo(
-                  _controller.value.position - const Duration(seconds: 10),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.forward_10),
-                onPressed: () => _controller.seekTo(
-                  _controller.value.position + const Duration(seconds: 10),
-                ),
-              ),
-            ]),
-            VideoProgressIndicator(_controller, allowScrubbing: true),
-          ]),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      body: Center(
+        child: _loading
+            ? const CircularProgressIndicator()
+            : _error != null
+                ? Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(_error!, textAlign: TextAlign.center),
+                  )
+                : controller == null
+                    ? const Text('播放器尚未准备好')
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AspectRatio(
+                            aspectRatio: controller.value.aspectRatio > 0
+                                ? controller.value.aspectRatio
+                                : 16 / 9,
+                            child: VideoPlayer(controller),
+                          ),
+                          const SizedBox(height: 8),
+                          Text('当前线路：${_sourceIndex + 1}/${_allSources.length}',
+                              style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              IconButton(
+                                iconSize: 42,
+                                icon: Icon(controller.value.isPlaying
+                                    ? Icons.pause_circle
+                                    : Icons.play_circle),
+                                onPressed: () {
+                                  setState(() {
+                                    controller.value.isPlaying
+                                        ? controller.pause()
+                                        : controller.play();
+                                  });
+                                },
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.replay_10),
+                                onPressed: () {
+                                  final target = controller.value.position -
+                                      const Duration(seconds: 10);
+                                  controller.seekTo(target < Duration.zero
+                                      ? Duration.zero
+                                      : target);
+                                },
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.forward_10),
+                                onPressed: () => controller.seekTo(
+                                  controller.value.position +
+                                      const Duration(seconds: 10),
+                                ),
+                              ),
+                            ],
+                          ),
+                          VideoProgressIndicator(controller, allowScrubbing: true),
+                        ],
+                      ),
+      ),
+    );
+  }
 }
