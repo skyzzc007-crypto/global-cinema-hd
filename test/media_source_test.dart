@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:global_cinema_hd/src/media_source.dart';
 
 void main() {
@@ -40,6 +42,35 @@ void main() {
       final results = await aggregator.search('测试影片');
       expect(results, hasLength(1));
       expect(results.single.provider, '正常来源');
+    });
+  });
+
+  group('MediaSourceHealthChecker', () {
+    test('accepts a successful HEAD response', () async {
+      final client = MockClient((request) async {
+        expect(request.method, 'HEAD');
+        return http.Response('', 200);
+      });
+      final checker = MediaSourceHealthChecker(client: client);
+
+      final result = await checker.check(Uri.parse('https://example.org/movie.mp4'));
+      expect(result.available, isTrue);
+      expect(result.statusCode, 200);
+      checker.close();
+    });
+
+    test('falls back to a one-byte range request when HEAD is unsupported', () async {
+      final client = MockClient((request) async {
+        if (request.method == 'HEAD') return http.Response('', 405);
+        expect(request.headers['Range'], 'bytes=0-0');
+        return http.Response('', 206);
+      });
+      final checker = MediaSourceHealthChecker(client: client);
+
+      final result = await checker.check(Uri.parse('https://example.org/movie.mp4'));
+      expect(result.available, isTrue);
+      expect(result.statusCode, 206);
+      checker.close();
     });
   });
 }
