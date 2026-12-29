@@ -328,7 +328,7 @@ class _HomePageState extends State<HomePage> {
             onPressed: () => launchUrl(Uri.https('www.justwatch.com', '/us/search', {'q': m.title}), mode: LaunchMode.externalApplication),
             icon: const Icon(Icons.travel_explore), label: const Text('查询正版观看渠道'))),
           const SizedBox(height: 8),
-          const Text('播放器支持可直接访问的 MP4、HLS（m3u8）等视频地址。自动片源发现模块正在重建，当前版本不会调用 Internet Archive。',
+          const Text('播放器支持可直接访问的 MP4、HLS（m3u8）等视频地址。自动片源发现模块正在重建，当前版本暂不提供自动搜索。',
             style: TextStyle(color: Colors.white60, fontSize: 12)),
         ])))));
   }
