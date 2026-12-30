@@ -307,6 +307,47 @@ class _HomePageState extends State<HomePage> {
     ));
   }
 
+  Widget _platformSearchButtons(Movie movie) {
+    final query = movie.title;
+    final platforms = <({String name, Uri uri, IconData icon})>[
+      (name: '哔哩哔哩', uri: Uri.https('search.bilibili.com', '/all', {'keyword': query}), icon: Icons.ondemand_video),
+      (name: '优酷', uri: Uri.https('so.youku.com', '/search_video', {'q': query}), icon: Icons.play_circle_outline),
+      (name: '腾讯视频', uri: Uri.https('v.qq.com', '/x/search/', {'q': query}), icon: Icons.live_tv),
+      (name: '爱奇艺', uri: Uri.https('so.iqiyi.com', '/so', {'q': query}), icon: Icons.movie_outlined),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('官方平台搜索', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: platforms.map((platform) => OutlinedButton.icon(
+            onPressed: () async {
+              final launched = await launchUrl(
+                platform.uri,
+                mode: LaunchMode.externalApplication,
+              );
+              if (!launched && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('暂时无法打开${platform.name}')),
+                );
+              }
+            },
+            icon: Icon(platform.icon, size: 18),
+            label: Text(platform.name),
+          )).toList(),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          '将影片名称提交到平台官方搜索页面。是否免费、是否需要会员及可播放画质，以平台页面实际显示为准。',
+          style: TextStyle(color: Colors.white60, fontSize: 12),
+        ),
+      ],
+    );
+  }
+
   void _showMovie(Movie m) {
     showModalBottomSheet<void>(context: context, isScrollControlled: true, backgroundColor: panel,
       builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(18),
@@ -327,6 +368,8 @@ class _HomePageState extends State<HomePage> {
           SizedBox(width: double.infinity, child: OutlinedButton.icon(
             onPressed: () => launchUrl(Uri.https('www.justwatch.com', '/us/search', {'q': m.title}), mode: LaunchMode.externalApplication),
             icon: const Icon(Icons.travel_explore), label: const Text('查询正版观看渠道'))),
+          const SizedBox(height: 16),
+          _platformSearchButtons(m),
           const SizedBox(height: 8),
           const Text('播放器支持可直接访问的 MP4、HLS（m3u8）等视频地址。自动片源发现模块正在重建，当前版本暂不提供自动搜索。',
             style: TextStyle(color: Colors.white60, fontSize: 12)),
