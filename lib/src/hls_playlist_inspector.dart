@@ -64,7 +64,7 @@ class HlsPlaylistInspector {
     final formats = <String>{};
     var segmentCount = 0;
     var master = false;
-    var pendingVariantAttributes = <String, String>?null;
+    Map<String, String>? pendingVariantAttributes;
     var hasEndList = false;
 
     for (final line in lines) {
