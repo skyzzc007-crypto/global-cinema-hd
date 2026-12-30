@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'src/media_source.dart';
+import 'src/hls_playlist_inspector.dart';
 
 void main() => runApp(const GlobalCinemaApp());
 
@@ -399,13 +400,47 @@ class _MoviePlayerPageState extends State<MoviePlayerPage> {
   bool _switching = false;
   int _sourceIndex = 0;
   String? _error;
+  String? _manifestSummary;
 
   List<Uri> get _allSources => [widget.videoUri, ...widget.fallbackUris];
 
   @override
   void initState() {
     super.initState();
+    _inspectManifest();
     _initializeSource(0);
+  }
+
+  Future<void> _inspectManifest() async {
+    if (!widget.videoUri.path.toLowerCase().endsWith('.m3u8')) return;
+    try {
+      final response = await http.get(widget.videoUri).timeout(
+        const Duration(seconds: 12),
+      );
+      if (response.statusCode != 200) {
+        throw Exception('HTTP ${response.statusCode}');
+      }
+      final result = const HlsPlaylistInspector().inspect(
+        utf8.decode(response.bodyBytes),
+        baseUri: response.request?.url ?? widget.videoUri,
+      );
+      final protection = switch (result.protection) {
+        HlsProtection.clear => '未检测到加密标记',
+        HlsProtection.aes128 => 'AES-128 加密（非 DRM）',
+        HlsProtection.sampleAes => 'SAMPLE-AES 加密',
+        HlsProtection.drm => '检测到 DRM 保护，需要授权许可证',
+        HlsProtection.unknownEncrypted => '检测到未知加密方式',
+      };
+      if (!mounted) return;
+      setState(() {
+        _manifestSummary = result.isMasterPlaylist
+            ? 'HLS 主清单 · ${result.variants.length} 条画质线路 · $protection'
+            : 'HLS 媒体清单 · ${result.segmentCount} 个分段 · $protection';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _manifestSummary = 'M3U8 清单检查失败：$error');
+    }
   }
 
   Future<void> _initializeSource(int index) async {
@@ -504,6 +539,19 @@ class _MoviePlayerPageState extends State<MoviePlayerPage> {
                                 : 16 / 9,
                             child: VideoPlayer(controller),
                           ),
+                          if (_manifestSummary != null) ...[
+                            const SizedBox(height: 8),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              child: Text(
+                                _manifestSummary!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white70, fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           Text('当前线路：${_sourceIndex + 1}/${_allSources.length}',
                               style: const TextStyle(color: Colors.white60, fontSize: 12)),
